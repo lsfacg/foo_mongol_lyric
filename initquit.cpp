@@ -16,6 +16,7 @@
 #include <SDK/metadb.h>           
 #include <SDK/ui.h> 
 #include <SDK/core_api.h>
+#include "mongol_config.h"
 
 #pragma comment(lib, "dwrite.lib")
 #pragma comment(lib, "d2d1.lib")
@@ -29,7 +30,7 @@ extern const GUID guid_pref_desktop;
 
 DECLARE_COMPONENT_VERSION(
     "\xE8\x92\x99\xE5\x8F\xA4\xE6\x96\x87\xE6\xAD\x8C\xE8\xAF\x8D",
-    "1.3.1",
+    "1.3.2",
     "Author: lsfacg\n"
     "A Desktop Lyric plugin for Traditional Mongolian.\n"
     "Special thanks to the Wucai Hulunbuir Children's Choir.\n"
@@ -171,19 +172,22 @@ void InitDWrite() {
 }
 
 void LoadSettings(HWND hwnd) {
-    HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        DWORD type, size;
+    const wchar_t* SEC = MONGOL_CFG_SEC_DESKTOP;
+    bool hasCfg = false;
+    {
+        WIN32_FILE_ATTRIBUTE_DATA fad;
+        hasCfg = GetFileAttributesExW(MongolCfg_GetFilePath().c_str(), GetFileExInfoStandard, &fad) != 0;
+    }
+    if (hasCfg) {
         int x = 100, y = 100, vis = 1, fs = 40, locked = 0, topmost = 1, dm = 0, tip = 1;
-        size = sizeof(int);
-        RegQueryValueExW(hKey, L"X", NULL, &type, (LPBYTE)&x, &size);
-        RegQueryValueExW(hKey, L"Y", NULL, &type, (LPBYTE)&y, &size);
-        RegQueryValueExW(hKey, L"Visible", NULL, &type, (LPBYTE)&vis, &size);
-        RegQueryValueExW(hKey, L"FontSize", NULL, &type, (LPBYTE)&fs, &size);
-        RegQueryValueExW(hKey, L"Locked", NULL, &type, (LPBYTE)&locked, &size);
-        RegQueryValueExW(hKey, L"Topmost", NULL, &type, (LPBYTE)&topmost, &size);
-        RegQueryValueExW(hKey, L"DisplayMode", NULL, &type, (LPBYTE)&dm, &size);
-        RegQueryValueExW(hKey, L"ShowTip", NULL, &type, (LPBYTE)&tip, &size);
+        x = MongolCfg_ReadInt(SEC, L"X", x);
+        y = MongolCfg_ReadInt(SEC, L"Y", y);
+        vis = MongolCfg_ReadInt(SEC, L"Visible", vis);
+        fs = MongolCfg_ReadInt(SEC, L"FontSize", fs);
+        locked = MongolCfg_ReadInt(SEC, L"Locked", locked);
+        topmost = MongolCfg_ReadInt(SEC, L"Topmost", topmost);
+        dm = MongolCfg_ReadInt(SEC, L"DisplayMode", dm);
+        tip = MongolCfg_ReadInt(SEC, L"ShowTip", tip);
 
         g_isVisible = (vis == 1);
         g_fontSize = fs;
@@ -192,23 +196,20 @@ void LoadSettings(HWND hwnd) {
         g_displayMode = dm;
         g_desktopShowTip = (tip == 1);
 
-        wchar_t fontBuf[256] = { 0 };
-        size = sizeof(fontBuf);
-        if (RegQueryValueExW(hKey, L"MongolFont", NULL, &type, (LPBYTE)fontBuf, &size) == ERROR_SUCCESS && type == REG_SZ) g_mongolFont = fontBuf;
-        size = sizeof(fontBuf);
-        if (RegQueryValueExW(hKey, L"ChineseFont", NULL, &type, (LPBYTE)fontBuf, &size) == ERROR_SUCCESS && type == REG_SZ) g_chineseFont = fontBuf;
+        g_mongolFont = MongolCfg_ReadStr(SEC, L"MongolFont", g_mongolFont.c_str());
+        g_chineseFont = MongolCfg_ReadStr(SEC, L"ChineseFont", g_chineseFont.c_str());
 
-        DWORD col = 0;
-        size = sizeof(DWORD);
-        if (RegQueryValueExW(hKey, L"MongolColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_mongolColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"ChineseColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_chineseColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"MongolOutlineColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_mongolOutlineColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"ChineseOutlineColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_chineseOutlineColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        DWORD defM = RGB((BYTE)(g_mongolColor.r * 255), (BYTE)(g_mongolColor.g * 255), (BYTE)(g_mongolColor.b * 255));
+        DWORD defC = RGB((BYTE)(g_chineseColor.r * 255), (BYTE)(g_chineseColor.g * 255), (BYTE)(g_chineseColor.b * 255));
+        DWORD defOM = RGB((BYTE)(g_mongolOutlineColor.r * 255), (BYTE)(g_mongolOutlineColor.g * 255), (BYTE)(g_mongolOutlineColor.b * 255));
+        DWORD defOC = RGB((BYTE)(g_chineseOutlineColor.r * 255), (BYTE)(g_chineseOutlineColor.g * 255), (BYTE)(g_chineseOutlineColor.b * 255));
+        DWORD col = MongolCfg_ReadColor(SEC, L"MongolColor", defM); g_mongolColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"ChineseColor", defC); g_chineseColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"MongolOutlineColor", defOM); g_mongolOutlineColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"ChineseOutlineColor", defOC); g_chineseOutlineColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
 
-        int outlineSizeInt = 7;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"MongolOutlineSize", NULL, &type, (LPBYTE)&outlineSizeInt, &size) == ERROR_SUCCESS) g_mongolOutlineSize = outlineSizeInt / 10.0f;
-        if (RegQueryValueExW(hKey, L"ChineseOutlineSize", NULL, &type, (LPBYTE)&outlineSizeInt, &size) == ERROR_SUCCESS) g_chineseOutlineSize = outlineSizeInt / 10.0f;
+        int outlineSizeInt = MongolCfg_ReadInt(SEC, L"MongolOutlineSize", 7); g_mongolOutlineSize = outlineSizeInt / 10.0f;
+        outlineSizeInt = MongolCfg_ReadInt(SEC, L"ChineseOutlineSize", 7); g_chineseOutlineSize = outlineSizeInt / 10.0f;
 
         float scale = (float)g_fontSize / 40.0f;
         g_windowWidth = (int)(250 * scale);
@@ -225,7 +226,6 @@ void LoadSettings(HWND hwnd) {
         }
 
         SetWindowPos(hwnd, NULL, x, y, g_windowWidth, g_windowHeight, SWP_NOZORDER);
-        RegCloseKey(hKey);
     }
     else {
         int screenWidth = GetSystemMetrics(SM_CXSCREEN);
@@ -235,47 +235,43 @@ void LoadSettings(HWND hwnd) {
 }
 
 void SaveSettings(HWND hwnd) {
-    HKEY hKey;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS) {
-        RECT rc;
-        GetWindowRect(hwnd, &rc);
-        int x = rc.left, y = rc.top;
-        int vis = g_isVisible ? 1 : 0;
-        int fs = g_fontSize;
-        int locked = g_isLocked ? 1 : 0;
-        int topmost = g_isTopmost ? 1 : 0;
-        int dm = g_displayMode;
-        int tip = g_desktopShowTip ? 1 : 0;
+    const wchar_t* SEC = MONGOL_CFG_SEC_DESKTOP;
+    RECT rc;
+    GetWindowRect(hwnd, &rc);
+    int x = rc.left, y = rc.top;
+    int vis = g_isVisible ? 1 : 0;
+    int fs = g_fontSize;
+    int locked = g_isLocked ? 1 : 0;
+    int topmost = g_isTopmost ? 1 : 0;
+    int dm = g_displayMode;
+    int tip = g_desktopShowTip ? 1 : 0;
 
-        RegSetValueExW(hKey, L"X", 0, REG_DWORD, (const BYTE*)&x, sizeof(int));
-        RegSetValueExW(hKey, L"Y", 0, REG_DWORD, (const BYTE*)&y, sizeof(int));
-        RegSetValueExW(hKey, L"Visible", 0, REG_DWORD, (const BYTE*)&vis, sizeof(int));
-        RegSetValueExW(hKey, L"FontSize", 0, REG_DWORD, (const BYTE*)&fs, sizeof(int));
-        RegSetValueExW(hKey, L"Locked", 0, REG_DWORD, (const BYTE*)&locked, sizeof(int));
-        RegSetValueExW(hKey, L"Topmost", 0, REG_DWORD, (const BYTE*)&topmost, sizeof(int));
-        RegSetValueExW(hKey, L"DisplayMode", 0, REG_DWORD, (const BYTE*)&dm, sizeof(int));
-        RegSetValueExW(hKey, L"ShowTip", 0, REG_DWORD, (const BYTE*)&tip, sizeof(int));
+    MongolCfg_WriteInt(SEC, L"X", x);
+    MongolCfg_WriteInt(SEC, L"Y", y);
+    MongolCfg_WriteInt(SEC, L"Visible", vis);
+    MongolCfg_WriteInt(SEC, L"FontSize", fs);
+    MongolCfg_WriteInt(SEC, L"Locked", locked);
+    MongolCfg_WriteInt(SEC, L"Topmost", topmost);
+    MongolCfg_WriteInt(SEC, L"DisplayMode", dm);
+    MongolCfg_WriteInt(SEC, L"ShowTip", tip);
 
-        RegSetValueExW(hKey, L"MongolFont", 0, REG_SZ, (const BYTE*)g_mongolFont.c_str(), (g_mongolFont.length() + 1) * sizeof(wchar_t));
-        RegSetValueExW(hKey, L"ChineseFont", 0, REG_SZ, (const BYTE*)g_chineseFont.c_str(), (g_chineseFont.length() + 1) * sizeof(wchar_t));
+    MongolCfg_WriteStr(SEC, L"MongolFont", g_mongolFont.c_str());
+    MongolCfg_WriteStr(SEC, L"ChineseFont", g_chineseFont.c_str());
 
-        DWORD colM = RGB((BYTE)(g_mongolColor.r * 255), (BYTE)(g_mongolColor.g * 255), (BYTE)(g_mongolColor.b * 255));
-        DWORD colC = RGB((BYTE)(g_chineseColor.r * 255), (BYTE)(g_chineseColor.g * 255), (BYTE)(g_chineseColor.b * 255));
-        RegSetValueExW(hKey, L"MongolColor", 0, REG_DWORD, (const BYTE*)&colM, sizeof(DWORD));
-        RegSetValueExW(hKey, L"ChineseColor", 0, REG_DWORD, (const BYTE*)&colC, sizeof(DWORD));
+    DWORD colM = RGB((BYTE)(g_mongolColor.r * 255), (BYTE)(g_mongolColor.g * 255), (BYTE)(g_mongolColor.b * 255));
+    DWORD colC = RGB((BYTE)(g_chineseColor.r * 255), (BYTE)(g_chineseColor.g * 255), (BYTE)(g_chineseColor.b * 255));
+    MongolCfg_WriteColor(SEC, L"MongolColor", colM);
+    MongolCfg_WriteColor(SEC, L"ChineseColor", colC);
 
-        DWORD colOM = RGB((BYTE)(g_mongolOutlineColor.r * 255), (BYTE)(g_mongolOutlineColor.g * 255), (BYTE)(g_mongolOutlineColor.b * 255));
-        DWORD colOC = RGB((BYTE)(g_chineseOutlineColor.r * 255), (BYTE)(g_chineseOutlineColor.g * 255), (BYTE)(g_chineseOutlineColor.b * 255));
-        RegSetValueExW(hKey, L"MongolOutlineColor", 0, REG_DWORD, (const BYTE*)&colOM, sizeof(DWORD));
-        RegSetValueExW(hKey, L"ChineseOutlineColor", 0, REG_DWORD, (const BYTE*)&colOC, sizeof(DWORD));
+    DWORD colOM = RGB((BYTE)(g_mongolOutlineColor.r * 255), (BYTE)(g_mongolOutlineColor.g * 255), (BYTE)(g_mongolOutlineColor.b * 255));
+    DWORD colOC = RGB((BYTE)(g_chineseOutlineColor.r * 255), (BYTE)(g_chineseOutlineColor.g * 255), (BYTE)(g_chineseOutlineColor.b * 255));
+    MongolCfg_WriteColor(SEC, L"MongolOutlineColor", colOM);
+    MongolCfg_WriteColor(SEC, L"ChineseOutlineColor", colOC);
 
-        int osM = (int)(g_mongolOutlineSize * 10);
-        int osC = (int)(g_chineseOutlineSize * 10);
-        RegSetValueExW(hKey, L"MongolOutlineSize", 0, REG_DWORD, (const BYTE*)&osM, sizeof(int));
-        RegSetValueExW(hKey, L"ChineseOutlineSize", 0, REG_DWORD, (const BYTE*)&osC, sizeof(int));
-
-        RegCloseKey(hKey);
-    }
+    int osM = (int)(g_mongolOutlineSize * 10);
+    int osC = (int)(g_chineseOutlineSize * 10);
+    MongolCfg_WriteInt(SEC, L"MongolOutlineSize", osM);
+    MongolCfg_WriteInt(SEC, L"ChineseOutlineSize", osC);
 }
 
 void ApplySettingsAndRefresh() {

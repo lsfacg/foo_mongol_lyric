@@ -50,6 +50,9 @@
     <ClInclude Include="dsp_sample.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="mongol_config.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="foo_mongol_lyric.rc">

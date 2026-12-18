@@ -16,6 +16,7 @@
 #include <utility>
 #include <algorithm>
 #include <tuple>
+#include "mongol_config.h"
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -175,37 +176,32 @@ static void SanitizeWindowRect() {
 }
 
 void SaveSettings() {
-    HKEY hKey;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, NULL, REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS) {
-        RegSetValueExW(hKey, L"FontSize", 0, REG_DWORD, (BYTE*)&g_editorFontSize, sizeof(g_editorFontSize));
-        RegSetValueExW(hKey, L"LogFontData", 0, REG_BINARY, (const BYTE*)&g_logFont, sizeof(LOGFONTW));
-        RegSetValueExW(hKey, L"WinLeft", 0, REG_DWORD, (BYTE*)&g_windowRect.left, sizeof(LONG));
-        RegSetValueExW(hKey, L"WinTop", 0, REG_DWORD, (BYTE*)&g_windowRect.top, sizeof(LONG));
-        RegSetValueExW(hKey, L"WinRight", 0, REG_DWORD, (BYTE*)&g_windowRect.right, sizeof(LONG));
-        RegSetValueExW(hKey, L"WinBottom", 0, REG_DWORD, (BYTE*)&g_windowRect.bottom, sizeof(LONG));
-        RegCloseKey(hKey);
-    }
+    const wchar_t* SEC = MONGOL_CFG_SEC_EDITOR;
+    MongolCfg_WriteInt(SEC, L"FontSize", g_editorFontSize);
+    MongolCfg_WriteBinary(SEC, L"LogFontData", &g_logFont, sizeof(LOGFONTW));
+    MongolCfg_WriteInt(SEC, L"WinLeft", g_windowRect.left);
+    MongolCfg_WriteInt(SEC, L"WinTop", g_windowRect.top);
+    MongolCfg_WriteInt(SEC, L"WinRight", g_windowRect.right);
+    MongolCfg_WriteInt(SEC, L"WinBottom", g_windowRect.bottom);
 }
 void LoadSettings() {
-    HKEY hKey; g_hasSavedPos = false;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        DWORD size = sizeof(g_editorFontSize);
-        RegQueryValueExW(hKey, L"FontSize", 0, NULL, (BYTE*)&g_editorFontSize, &size);
-        size = sizeof(LOGFONTW);
-        if (RegQueryValueExW(hKey, L"LogFontData", 0, NULL, (BYTE*)&g_logFont, &size) != ERROR_SUCCESS) {
+    const wchar_t* SEC = MONGOL_CFG_SEC_EDITOR;
+    g_hasSavedPos = false;
+    WIN32_FILE_ATTRIBUTE_DATA fad;
+    if (GetFileAttributesExW(MongolCfg_GetFilePath().c_str(), GetFileExInfoStandard, &fad) != 0) {
+        g_editorFontSize = MongolCfg_ReadInt(SEC, L"FontSize", g_editorFontSize);
+        if (!MongolCfg_ReadBinary(SEC, L"LogFontData", &g_logFont, sizeof(LOGFONTW))) {
             memset(&g_logFont, 0, sizeof(LOGFONTW));
             g_logFont.lfHeight = -g_editorFontSize;
             g_logFont.lfWeight = FW_NORMAL;
             g_logFont.lfCharSet = DEFAULT_CHARSET;
             wcscpy_s(g_logFont.lfFaceName, L"Microsoft YaHei");
         }
-        size = sizeof(LONG);
-        RegQueryValueExW(hKey, L"WinLeft", 0, NULL, (BYTE*)&g_windowRect.left, &size);
-        RegQueryValueExW(hKey, L"WinTop", 0, NULL, (BYTE*)&g_windowRect.top, &size);
-        RegQueryValueExW(hKey, L"WinRight", 0, NULL, (BYTE*)&g_windowRect.right, &size);
-        RegQueryValueExW(hKey, L"WinBottom", 0, NULL, (BYTE*)&g_windowRect.bottom, &size);
+        g_windowRect.left = MongolCfg_ReadInt(SEC, L"WinLeft", g_windowRect.left);
+        g_windowRect.top = MongolCfg_ReadInt(SEC, L"WinTop", g_windowRect.top);
+        g_windowRect.right = MongolCfg_ReadInt(SEC, L"WinRight", g_windowRect.right);
+        g_windowRect.bottom = MongolCfg_ReadInt(SEC, L"WinBottom", g_windowRect.bottom);
         g_hasSavedPos = true;
-        RegCloseKey(hKey);
     }
     else {
         memset(&g_logFont, 0, sizeof(LOGFONTW));

@@ -14,6 +14,7 @@
 #include <vector>
 #include <string>
 #include <cmath>
+#include "mongol_config.h"
 
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
@@ -46,79 +47,50 @@ int g_panelFullScreenOffsetX = 0;
 bool g_panelBgFollowTheme = true;
 
 void LoadPanelSettings() {
-    HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        DWORD type, size;
-        int fs = 15, dm = 0, tip = 1;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"PanelFontSize", NULL, &type, (LPBYTE)&fs, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelFontSize = fs;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"PanelDisplayMode", NULL, &type, (LPBYTE)&dm, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelDisplayMode = dm;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"PanelShowTip", NULL, &type, (LPBYTE)&tip, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelShowTip = (tip == 1);
+    const wchar_t* SEC = MONGOL_CFG_SEC_PANEL;
+    WIN32_FILE_ATTRIBUTE_DATA fad;
+    if (GetFileAttributesExW(MongolCfg_GetFilePath().c_str(), GetFileExInfoStandard, &fad) != 0) {
+        g_panelFontSize = MongolCfg_ReadInt(SEC, L"PanelFontSize", g_panelFontSize);
+        g_panelDisplayMode = MongolCfg_ReadInt(SEC, L"PanelDisplayMode", g_panelDisplayMode);
+        g_panelShowTip = MongolCfg_ReadInt(SEC, L"PanelShowTip", g_panelShowTip ? 1 : 0) == 1;
+        g_panelBgFollowTheme = MongolCfg_ReadInt(SEC, L"PanelBgFollowTheme", g_panelBgFollowTheme ? 1 : 0) == 1;
+        g_panelOffsetX = MongolCfg_ReadInt(SEC, L"PanelOffsetX", g_panelOffsetX);
+        g_panelFullScreenOffsetX = MongolCfg_ReadInt(SEC, L"PanelFullScreenOffsetX", g_panelFullScreenOffsetX);
 
-        int follow = 1;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"PanelBgFollowTheme", NULL, &type, (LPBYTE)&follow, &size) == ERROR_SUCCESS && type == REG_DWORD)
-            g_panelBgFollowTheme = (follow == 1);
+        g_panelMongolFont = MongolCfg_ReadStr(SEC, L"PanelMongolFont", g_panelMongolFont.c_str());
+        g_panelChineseFont = MongolCfg_ReadStr(SEC, L"PanelChineseFont", g_panelChineseFont.c_str());
 
-        int offsetX = 0, fsOffsetX = 0;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"PanelOffsetX", NULL, &type, (LPBYTE)&offsetX, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelOffsetX = offsetX;
-        size = sizeof(int);
-        if (RegQueryValueExW(hKey, L"PanelFullScreenOffsetX", NULL, &type, (LPBYTE)&fsOffsetX, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelFullScreenOffsetX = fsOffsetX;
-
-        wchar_t fontBuf[256] = { 0 };
-        size = sizeof(fontBuf);
-        if (RegQueryValueExW(hKey, L"PanelMongolFont", NULL, &type, (LPBYTE)fontBuf, &size) == ERROR_SUCCESS && type == REG_SZ) g_panelMongolFont = fontBuf;
-        size = sizeof(fontBuf);
-        if (RegQueryValueExW(hKey, L"PanelChineseFont", NULL, &type, (LPBYTE)fontBuf, &size) == ERROR_SUCCESS && type == REG_SZ) g_panelChineseFont = fontBuf;
-
-        DWORD col = 0;
-        size = sizeof(DWORD);
-        if (RegQueryValueExW(hKey, L"PanelMongolColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelMongolColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"PanelChineseColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelChineseColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"PanelHighlightMongolColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelHighlightMongolColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"PanelHighlightChineseColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelHighlightChineseColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-        if (RegQueryValueExW(hKey, L"PanelBgColor", NULL, &type, (LPBYTE)&col, &size) == ERROR_SUCCESS && type == REG_DWORD) g_panelBgColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
-
-        RegCloseKey(hKey);
+        DWORD defM = RGB((BYTE)(g_panelMongolColor.r * 255), (BYTE)(g_panelMongolColor.g * 255), (BYTE)(g_panelMongolColor.b * 255));
+        DWORD defC = RGB((BYTE)(g_panelChineseColor.r * 255), (BYTE)(g_panelChineseColor.g * 255), (BYTE)(g_panelChineseColor.b * 255));
+        DWORD defHM = RGB((BYTE)(g_panelHighlightMongolColor.r * 255), (BYTE)(g_panelHighlightMongolColor.g * 255), (BYTE)(g_panelHighlightMongolColor.b * 255));
+        DWORD defHC = RGB((BYTE)(g_panelHighlightChineseColor.r * 255), (BYTE)(g_panelHighlightChineseColor.g * 255), (BYTE)(g_panelHighlightChineseColor.b * 255));
+        DWORD defBg = RGB((BYTE)(g_panelBgColor.r * 255), (BYTE)(g_panelBgColor.g * 255), (BYTE)(g_panelBgColor.b * 255));
+        DWORD col;
+        col = MongolCfg_ReadColor(SEC, L"PanelMongolColor", defM); g_panelMongolColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"PanelChineseColor", defC); g_panelChineseColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"PanelHighlightMongolColor", defHM); g_panelHighlightMongolColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"PanelHighlightChineseColor", defHC); g_panelHighlightChineseColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
+        col = MongolCfg_ReadColor(SEC, L"PanelBgColor", defBg); g_panelBgColor = D2D1::ColorF(GetRValue(col) / 255.0f, GetGValue(col) / 255.0f, GetBValue(col) / 255.0f);
     }
 }
 
 void SavePanelSettings() {
-    HKEY hKey;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, REG_PATH, 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS) {
-        int fs = g_panelFontSize;
-        int dm = g_panelDisplayMode;
-        int tip = g_panelShowTip ? 1 : 0;
-        int offsetX = g_panelOffsetX;
-        int fsOffsetX = g_panelFullScreenOffsetX;
-        int follow = g_panelBgFollowTheme ? 1 : 0;
-        RegSetValueExW(hKey, L"PanelFontSize", 0, REG_DWORD, (const BYTE*)&fs, sizeof(int));
-        RegSetValueExW(hKey, L"PanelDisplayMode", 0, REG_DWORD, (const BYTE*)&dm, sizeof(int));
-        RegSetValueExW(hKey, L"PanelShowTip", 0, REG_DWORD, (const BYTE*)&tip, sizeof(int));
-        RegSetValueExW(hKey, L"PanelBgFollowTheme", 0, REG_DWORD, (const BYTE*)&follow, sizeof(int));
-        RegSetValueExW(hKey, L"PanelOffsetX", 0, REG_DWORD, (const BYTE*)&offsetX, sizeof(int));
-        RegSetValueExW(hKey, L"PanelFullScreenOffsetX", 0, REG_DWORD, (const BYTE*)&fsOffsetX, sizeof(int));
+    const wchar_t* SEC = MONGOL_CFG_SEC_PANEL;
+    MongolCfg_WriteInt(SEC, L"PanelFontSize", g_panelFontSize);
+    MongolCfg_WriteInt(SEC, L"PanelDisplayMode", g_panelDisplayMode);
+    MongolCfg_WriteInt(SEC, L"PanelShowTip", g_panelShowTip ? 1 : 0);
+    MongolCfg_WriteInt(SEC, L"PanelBgFollowTheme", g_panelBgFollowTheme ? 1 : 0);
+    MongolCfg_WriteInt(SEC, L"PanelOffsetX", g_panelOffsetX);
+    MongolCfg_WriteInt(SEC, L"PanelFullScreenOffsetX", g_panelFullScreenOffsetX);
 
-        RegSetValueExW(hKey, L"PanelMongolFont", 0, REG_SZ, (const BYTE*)g_panelMongolFont.c_str(), (g_panelMongolFont.length() + 1) * sizeof(wchar_t));
-        RegSetValueExW(hKey, L"PanelChineseFont", 0, REG_SZ, (const BYTE*)g_panelChineseFont.c_str(), (g_panelChineseFont.length() + 1) * sizeof(wchar_t));
+    MongolCfg_WriteStr(SEC, L"PanelMongolFont", g_panelMongolFont.c_str());
+    MongolCfg_WriteStr(SEC, L"PanelChineseFont", g_panelChineseFont.c_str());
 
-        DWORD colM = RGB((BYTE)(g_panelMongolColor.r * 255), (BYTE)(g_panelMongolColor.g * 255), (BYTE)(g_panelMongolColor.b * 255));
-        DWORD colC = RGB((BYTE)(g_panelChineseColor.r * 255), (BYTE)(g_panelChineseColor.g * 255), (BYTE)(g_panelChineseColor.b * 255));
-        DWORD colHM = RGB((BYTE)(g_panelHighlightMongolColor.r * 255), (BYTE)(g_panelHighlightMongolColor.g * 255), (BYTE)(g_panelHighlightMongolColor.b * 255));
-        DWORD colHC = RGB((BYTE)(g_panelHighlightChineseColor.r * 255), (BYTE)(g_panelHighlightChineseColor.g * 255), (BYTE)(g_panelHighlightChineseColor.b * 255));
-        DWORD colBg = RGB((BYTE)(g_panelBgColor.r * 255), (BYTE)(g_panelBgColor.g * 255), (BYTE)(g_panelBgColor.b * 255));
-
-        RegSetValueExW(hKey, L"PanelMongolColor", 0, REG_DWORD, (const BYTE*)&colM, sizeof(DWORD));
-        RegSetValueExW(hKey, L"PanelChineseColor", 0, REG_DWORD, (const BYTE*)&colC, sizeof(DWORD));
-        RegSetValueExW(hKey, L"PanelHighlightMongolColor", 0, REG_DWORD, (const BYTE*)&colHM, sizeof(DWORD));
-        RegSetValueExW(hKey, L"PanelHighlightChineseColor", 0, REG_DWORD, (const BYTE*)&colHC, sizeof(DWORD));
-        RegSetValueExW(hKey, L"PanelBgColor", 0, REG_DWORD, (const BYTE*)&colBg, sizeof(DWORD));
-
-        RegCloseKey(hKey);
-    }
+    MongolCfg_WriteColor(SEC, L"PanelMongolColor", RGB((BYTE)(g_panelMongolColor.r * 255), (BYTE)(g_panelMongolColor.g * 255), (BYTE)(g_panelMongolColor.b * 255)));
+    MongolCfg_WriteColor(SEC, L"PanelChineseColor", RGB((BYTE)(g_panelChineseColor.r * 255), (BYTE)(g_panelChineseColor.g * 255), (BYTE)(g_panelChineseColor.b * 255)));
+    MongolCfg_WriteColor(SEC, L"PanelHighlightMongolColor", RGB((BYTE)(g_panelHighlightMongolColor.r * 255), (BYTE)(g_panelHighlightMongolColor.g * 255), (BYTE)(g_panelHighlightMongolColor.b * 255)));
+    MongolCfg_WriteColor(SEC, L"PanelHighlightChineseColor", RGB((BYTE)(g_panelHighlightChineseColor.r * 255), (BYTE)(g_panelHighlightChineseColor.g * 255), (BYTE)(g_panelHighlightChineseColor.b * 255)));
+    MongolCfg_WriteColor(SEC, L"PanelBgColor", RGB((BYTE)(g_panelBgColor.r * 255), (BYTE)(g_panelBgColor.g * 255), (BYTE)(g_panelBgColor.b * 255)));
 }
 
 struct PanelLyricLine {
@@ -515,19 +487,18 @@ LRESULT FullScreenLyric::OnContextMenu(UINT, WPARAM, LPARAM lParam, BOOL&) {
     AppendMenuW(hMenu, MF_STRING | (g_isLocked ? MF_CHECKED : MF_UNCHECKED), 2, L"\u9501\u5B9A\u684C\u9762\u6B4C\u8BCD");
     AppendMenuW(hMenu, MF_STRING | (g_isTopmost ? MF_CHECKED : MF_UNCHECKED), 3, L"\u7F6E\u9876\u684C\u9762\u6B4C\u8BCD");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(hMenu, MF_STRING, 4, L"\u9000\u51FA\u5168\u5C4F\u6B4C\u8BCD");
-    AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(hSubMenu, MF_STRING | (g_panelDisplayMode == 0 ? MF_CHECKED : MF_UNCHECKED), 10, L"\u663E\u793A\u53CC\u8BED\u6B4C\u8BCD");
     AppendMenuW(hSubMenu, MF_STRING | (g_panelDisplayMode == 1 ? MF_CHECKED : MF_UNCHECKED), 11, L"\u4EC5\u663E\u793A\u8499\u53E4\u6587");
     AppendMenuW(hSubMenu, MF_STRING | (g_panelDisplayMode == 2 ? MF_CHECKED : MF_UNCHECKED), 12, L"\u4EC5\u663E\u793A\u4E2D\u6587\u7FFB\u8BD1");
     AppendMenuW(hMenu, MF_POPUP, (UINT_PTR)hSubMenu, L"\u53CC\u8BED\u6B4C\u8BCD\u663E\u793A");
     AppendMenuW(hMenu, MF_STRING, 5, L"\u91CD\u65B0\u8F7D\u5165\u6B4C\u8BCD");
-    AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(hMenu, MF_STRING, 6, L"\u9762\u677F\u6B4C\u8BCD\u8BBE\u7F6E");
-
+    AppendMenuW(hMenu, MF_STRING, 4, L"\u9000\u51FA\u5168\u5C4F\u6B4C\u8BCD");
     // 【新增】添加歌词编辑器菜单项
     AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(hMenu, MF_STRING, 8, L"蒙古文歌词编辑器");
+    AppendMenuW(hMenu, MF_STRING, 8, L"蒙文歌词编辑");
+    AppendMenuW(hMenu, MF_STRING, 6, L"\u9762\u677F\u6B4C\u8BCD\u8BBE\u7F6E");
+
+
 
     POINT pt; GetCursorPos(&pt);
     m_isMenuOpen = true;
@@ -937,19 +908,18 @@ LRESULT MongolPanelInstance::OnContextMenu(UINT, WPARAM, LPARAM lParam, BOOL& bH
     AppendMenuW(hMenu, MF_STRING | (g_isLocked ? MF_CHECKED : MF_UNCHECKED), 2, L"\u9501\u5B9A\u684C\u9762\u6B4C\u8BCD");
     AppendMenuW(hMenu, MF_STRING | (g_isTopmost ? MF_CHECKED : MF_UNCHECKED), 3, L"\u7F6E\u9876\u684C\u9762\u6B4C\u8BCD");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(hMenu, MF_STRING, 4, m_pFullScreen ? L"\u9000\u51FA\u5168\u5C4F\u6B4C\u8BCD" : L"\u5168\u5C4F\u663E\u793A\u6B4C\u8BCD");
-    AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(hSubMenu, MF_STRING | (g_panelDisplayMode == 0 ? MF_CHECKED : MF_UNCHECKED), 10, L"\u663E\u793A\u53CC\u8BED\u6B4C\u8BCD");
     AppendMenuW(hSubMenu, MF_STRING | (g_panelDisplayMode == 1 ? MF_CHECKED : MF_UNCHECKED), 11, L"\u4EC5\u663E\u793A\u8499\u53E4\u6587");
     AppendMenuW(hSubMenu, MF_STRING | (g_panelDisplayMode == 2 ? MF_CHECKED : MF_UNCHECKED), 12, L"\u4EC5\u663E\u793A\u4E2D\u6587\u7FFB\u8BD1");
     AppendMenuW(hMenu, MF_POPUP, (UINT_PTR)hSubMenu, L"\u53CC\u8BED\u6B4C\u8BCD\u663E\u793A");
     AppendMenuW(hMenu, MF_STRING, 5, L"\u91CD\u65B0\u8F7D\u5165\u6B4C\u8BCD");
-    AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(hMenu, MF_STRING, 6, L"\u9762\u677F\u6B4C\u8BCD\u8BBE\u7F6E");
-
+    AppendMenuW(hMenu, MF_STRING, 4, m_pFullScreen ? L"\u9000\u51FA\u5168\u5C4F\u6B4C\u8BCD" : L"\u5168\u5C4F\u663E\u793A\u6B4C\u8BCD");
     // 【新增】添加歌词编辑器菜单项
     AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(hMenu, MF_STRING, 8, L"蒙古文歌词编辑器");
+    AppendMenuW(hMenu, MF_STRING, 8, L"蒙文歌词编辑");
+    AppendMenuW(hMenu, MF_STRING, 6, L"\u9762\u677F\u6B4C\u8BCD\u8BBE\u7F6E");
+
+
 
     POINT pt; GetCursorPos(&pt);
     int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, m_hWnd, NULL);
